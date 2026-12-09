@@ -39,7 +39,8 @@ class UiSmokeTests(unittest.TestCase):
 
         self.assertEqual(len(self.app._passwords), 3)
         self.assertEqual(len(self.app._cards), 3)
-        self.assertTrue(all(len(pw) == 20 for pw in self.app._passwords))
+        self.assertTrue(all(len(pw) == core.DEFAULT_LENGTH
+                            for pw in self.app._passwords))
 
         self.app._copy_index(0)
         self.assertEqual(self.app.clipboard_get(), self.app._passwords[0])
@@ -70,6 +71,16 @@ class UiSmokeTests(unittest.TestCase):
         self.app.generate()
         expected = core.format_bits(core.entropy_bits(self.app.policy))
         self.assertIn(expected, self.app._summary_label.cget("text"))
+
+    def test_quantum_profile_is_default_and_restorable(self) -> None:
+        self.assertTrue(self.app._quantum_ready)
+        self.assertIn("Q-256", self.app._summary_label.cget("text"))
+        self.app._set_length(20)
+        self.assertFalse(self.app._quantum_ready)
+        self.app._apply_quantum_profile()
+        self.assertTrue(self.app._quantum_ready)
+        self.assertEqual(self.app._length,
+                         core.minimum_quantum_length(self.app.policy))
 
 
 if __name__ == "__main__":

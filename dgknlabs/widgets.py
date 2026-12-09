@@ -48,6 +48,31 @@ def rounded(canvas: tk.Canvas, x0: float, y0: float, x1: float, y1: float,
     )
 
 
+def vertical_gradient(canvas: tk.Canvas, x0: float, y0: float, x1: float,
+                      y1: float, radius: float, top: str, bottom: str) -> None:
+    """Opaque vertical gradient clipped to a rounded rectangle.
+
+    Tk has no alpha or gradient primitive.  One-pixel lines with a computed
+    corner inset give a clean gloss without external images or widgets.
+    """
+
+    span = max(1.0, y1 - y0)
+    steps = max(1, int(span))
+    for index in range(steps):
+        y = y0 + index + 0.5
+        ratio = (y - y0) / span
+        inset = 0.0
+        if y < y0 + radius:
+            distance = radius - (y - y0)
+            inset = radius - math.sqrt(max(0.0, radius * radius - distance * distance))
+        elif y > y1 - radius:
+            distance = radius - (y1 - y)
+            inset = radius - math.sqrt(max(0.0, radius * radius - distance * distance))
+        color = theme.mix(top, bottom, ratio)
+        canvas.create_line(x0 + inset, y, x1 - inset, y, fill=color, width=1,
+                           tags="fill")
+
+
 def draw_glyph(canvas: tk.Canvas, name: str, cx: float, cy: float, size: float,
                color: str, width: float = 1.6, tags: str = "") -> None:
     """Minimal vector icon set, drawn in the current widget's colours."""
@@ -211,7 +236,7 @@ class GlassPanel(tk.Frame):
         canvas = self.canvas
         canvas.delete("deco")
 
-        steps = 36
+        steps = 44
         for index in range(steps):
             y0 = height * index / steps
             y1 = height * (index + 1) / steps
@@ -222,11 +247,25 @@ class GlassPanel(tk.Frame):
         radius = min(self._radius, width / 2, height / 2)
         self._mask_corners(radius, width, height)
 
+        # Dark outer edge, then a thin inner rim and a specular top line.
         rounded(canvas, 0.5, 0.5, width - 0.5, height - 0.5, radius,
+                fill="", outline=theme.mix(self._border, "#000000", 0.24),
+                width=1, tags="deco")
+        rounded(canvas, 1.5, 1.5, width - 1.5, height - 1.5, radius - 1,
                 fill="", outline=self._border, width=1, tags="deco")
-        canvas.create_line(radius, 1, width - radius, 1,
-                           fill=theme.mix(self._top, theme.WHITE, 0.10),
-                           tags="deco")
+        canvas.create_line(radius + 5, 2.5, width - radius - 5, 2.5,
+                           fill=theme.mix(self._top, theme.WHITE, 0.30),
+                           width=1, tags="deco")
+        canvas.create_line(radius + 18, 4.5, width - radius - 18, 4.5,
+                           fill=theme.blend(theme.WHITE, 0.05, self._base_bg),
+                           width=1, tags="deco")
+        canvas.create_line(1.5, radius + 8, 1.5, height - radius - 8,
+                           fill=theme.blend(theme.ACCENT, 0.16, self._base_bg),
+                           width=1, tags="deco")
+        canvas.create_line(radius + 10, height - 2.5, width - radius - 10,
+                           height - 2.5,
+                           fill=theme.mix(self._border, self._bottom, 0.35),
+                           width=1, tags="deco")
         canvas.tag_lower("deco")
 
     def _mask_corners(self, radius: float, width: float, height: float) -> None:
@@ -445,21 +484,36 @@ class Button(tk.Canvas):
 
         if fill is None:
             tint = theme.ACCENT if self._variant == "ghost" else theme.WHITE
-            fill = theme.blend(tint, 0.05 if self._variant == "ghost" else 0.03, self._base_bg)
+            fill = theme.blend(tint, 0.06 if self._variant == "ghost" else 0.035,
+                               self._base_bg)
         if self._variant == "primary":
-            fill = theme.mix(fill, theme.WHITE, 0.14) if self._state == "hover" else fill
-            fill = theme.mix(fill, theme.BG, 0.16) if self._state == "press" else fill
-            border = fill
+            if self._state == "hover":
+                fill = theme.mix(fill, theme.WHITE, 0.10)
+            if self._state == "press":
+                fill = theme.mix(fill, theme.BG, 0.18)
+            border = theme.mix(fill, theme.WHITE, 0.32)
         else:
-            fill = theme.blend(text_color, 0.09 if self._state == "hover" else 0.03,
+            fill = theme.blend(text_color, 0.10 if self._state == "hover" else 0.035,
                                self._base_bg)
             border = theme.mix(border, text_color, 0.35) if self._state == "hover" else border
 
         if self._focus:
-            border = theme.mix(border, theme.ACCENT, 0.7)
+            border = theme.mix(border, theme.ACCENT, 0.8)
 
+        top = theme.mix(fill, theme.WHITE, 0.22 if self._variant == "primary" else 0.06)
+        bottom = theme.mix(fill, theme.BG, 0.10 if self._variant == "primary" else 0.02)
+        vertical_gradient(self, 1, 1, width - 1, height - 1, self._radius - 1,
+                          top, bottom)
+        self.create_line(self._radius + 7, 2.5, width - self._radius - 7, 2.5,
+                         fill=theme.mix(fill, theme.WHITE, 0.55),
+                         width=1, tags="fill")
         rounded(self, 0.5, 0.5, width - 0.5, height - 0.5, self._radius,
-                fill=fill, outline=border, width=1)
+                fill="", outline=border, width=1, tags="fill")
+        self.create_line(self._radius + 8, height - 2.5,
+                         width - self._radius - 8, height - 2.5,
+                         fill=theme.mix(bottom, theme.BG, 0.45), width=1,
+                         tags="fill")
+        self.tag_lower("fill")
 
         content_width = measure(self._font, self._text) + (22 if self._icon else 0)
         start = (width - content_width) / 2
@@ -851,9 +905,12 @@ class Segmented(tk.Canvas):
             hover = index == self._hover_index and not active
             if active:
                 rounded(self, x0, 3, x1, height - 3, 7,
-                        fill=theme.blend(theme.ACCENT, 0.16, self._base_bg),
-                        outline=theme.blend(theme.ACCENT, 0.38, self._base_bg),
+                        fill=theme.blend(theme.ACCENT, 0.17, self._base_bg),
+                        outline=theme.blend(theme.ACCENT, 0.42, self._base_bg),
                         width=1)
+                self.create_line(x0 + 8, 4.5, x1 - 8, 4.5,
+                                 fill=theme.blend(theme.ACCENT, 0.38, self._base_bg),
+                                 width=1)
             elif hover:
                 rounded(self, x0, 3, x1, height - 3, 7,
                         fill=theme.blend(theme.WHITE, 0.04, self._base_bg),
@@ -912,7 +969,13 @@ class EntryField(tk.Frame):
 
     def _on_configure(self, event: tk.Event) -> None:
         self._canvas.itemconfigure(self._window, width=max(20, int(event.width) - 30))
-        self._draw(self.entry.focus_get() is self.entry)
+        try:
+            focused = self.entry.focus_get() is self.entry
+        except (KeyError, tk.TclError):
+            # Tk can briefly report an internal focus widget (for example a
+            # message box) that is not reachable through the children map.
+            focused = False
+        self._draw(focused)
 
     def _draw(self, focused: bool) -> None:
         canvas = self._canvas
@@ -949,8 +1012,10 @@ class Pill(tk.Canvas):
                          highlightthickness=0, bd=0)
         color = theme.tone(tone)
         rounded(self, 0.5, 0.5, width - 0.5, height - 0.5, height / 2,
-                fill=theme.blend(color, 0.12, base),
-                outline=theme.blend(color, 0.32, base), width=1)
+                fill=theme.blend(color, 0.13, base),
+                outline=theme.blend(color, 0.36, base), width=1)
+        self.create_line(height / 2 + 2, 2, width - height / 2 - 2, 2,
+                         fill=theme.blend(color, 0.42, base), width=1)
         self.create_text(width / 2, height / 2 - 1, text=text, fill=color,
                          font=self._font)
 

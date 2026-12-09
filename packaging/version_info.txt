@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(2, 0, 0, 0),
-    prodvers=(2, 0, 0, 0),
+    filevers=(2, 1, 0, 0),
+    prodvers=(2, 1, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,12 +17,12 @@ VSVersionInfo(
           [
             StringStruct('CompanyName', 'DGKN@Labs'),
             StringStruct('FileDescription', 'PWGen - Sicherer Passwortgenerator'),
-            StringStruct('FileVersion', '2.0.0'),
+            StringStruct('FileVersion', '2.1.0'),
             StringStruct('InternalName', 'PWGen'),
             StringStruct('LegalCopyright', 'Copyright (c) Dogukan S. - DGKN@Labs - MIT'),
             StringStruct('OriginalFilename', 'PWGen-DGKN-Labs.exe'),
             StringStruct('ProductName', 'PWGen - DGKN@Labs'),
-            StringStruct('ProductVersion', '2.0.0')
+            StringStruct('ProductVersion', '2.1.0')
           ]
         )
       ]

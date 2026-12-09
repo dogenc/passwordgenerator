@@ -48,6 +48,11 @@ class StaticGuarantees(unittest.TestCase):
                         f"{module} importiert Netzwerkmodul {name}",
                     )
 
+    def test_no_insecure_random_module(self) -> None:
+        for module, imports in self._module_imports().items():
+            self.assertNotIn("random", imports,
+                             f"{module} importiert das nicht-kryptografische random")
+
     def test_no_file_io_in_runtime_package(self) -> None:
         for path in sorted(PACKAGE.glob("*.py")):
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -62,6 +67,7 @@ class StaticGuarantees(unittest.TestCase):
         allowed = {
             "__future__", "ctypes", "math", "os", "re", "secrets", "string",
             "sys", "tkinter", "traceback", "typing", "dataclasses",
+            "functools",
         }
         for module, imports in self._module_imports().items():
             for name in imports:
@@ -73,7 +79,8 @@ class StaticGuarantees(unittest.TestCase):
 
     def test_readme_documents_security_limits(self) -> None:
         readme = (PACKAGE.parent / "README.md").read_text(encoding="utf-8")
-        for keyword in ("Offline", "Entropie", "Zwischenablage", "Lizenz"):
+        for keyword in ("Offline", "Entropie", "Zwischenablage", "Lizenz",
+                        "Quanten", "Grover"):
             self.assertIn(keyword, readme)
 
 

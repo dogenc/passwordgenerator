@@ -94,13 +94,13 @@ class PasswordCard(tk.Frame):
                  on_copy: Callable[[int], None],
                  on_select: Callable[[int], None],
                  fonts: theme.Fonts, bg: str) -> None:
-        super().__init__(master, bg=bg, height=104)
+        super().__init__(master, bg=bg, height=112)
         self.pack_propagate(False)
         self.index = index
         self._selected = False
         self._on_select = on_select
 
-        self.panel = GlassPanel(self, pad=13, radius=theme.CARD_RADIUS,
+        self.panel = GlassPanel(self, pad=14, radius=theme.CARD_RADIUS,
                                 top=theme.CARD_TOP, bottom=theme.CARD_BOTTOM,
                                 border=theme.BORDER, bg=bg)
         self.panel.pack(fill="both", expand=True)
@@ -117,7 +117,7 @@ class PasswordCard(tk.Frame):
         display = core.masked(password) if masked else password
         self._password_label = tk.Label(
             body, text=display, bg=theme.CARD_BOTTOM, fg=theme.TEXT,
-            font=fonts.mono(15), anchor="w", justify="left",
+            font=fonts.mono(16, "bold"), anchor="w", justify="left",
         )
         self._password_label.grid(row=0, column=1, sticky="ew")
 
@@ -129,6 +129,9 @@ class PasswordCard(tk.Frame):
                  font=fonts.ui(10)).pack(side="left", padx=6)
         tk.Label(meta, text=f"{len(password)} Zeichen", bg=theme.CARD_BOTTOM,
                  fg=theme.DIM, font=fonts.ui(10)).pack(side="left")
+        if bits >= core.QUANTUM_RESERVE_BITS:
+            Pill(meta, "Q-256", "quantum", bg=theme.CARD_BOTTOM,
+                 font=fonts.ui(9, "bold")).pack(side="left", padx=(10, 0))
         Pill(meta, rating.label, rating.tone, bg=theme.CARD_BOTTOM,
              font=fonts.ui(9, "bold")).pack(side="left", padx=(10, 0))
 
@@ -138,7 +141,7 @@ class PasswordCard(tk.Frame):
 
         self._meter = Meter(body, bg=theme.CARD_BOTTOM, height=4)
         self._meter.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(9, 0))
-        self._meter.set(min(1.0, bits / 160.0), rating.tone)
+        self._meter.set(min(1.0, bits / core.QUANTUM_RESERVE_BITS), rating.tone)
 
         for widget in (body, self._password_label, meta, self._index_label,
                        self.panel.canvas):
@@ -205,21 +208,30 @@ class AttackTable(tk.Frame):
 METHOD_TEXT: tuple[tuple[str, str], ...] = (
     ("h", "ERZEUGUNG"),
     ("p", "Passwörter stammen aus secrets.SystemRandom, also aus dem "
-          "Kryptografie-Zufallsgenerator des Betriebssystems. Ist die "
-          "Klassenpflicht aktiv, werden Kandidaten verworfen und neu gezogen, "
-          "bis jede gewählte Zeichenklasse mindestens einmal vorkommt. Die "
-          "Verteilung bleibt dabei gleichmäßig über genau diese Menge."),
+          "Kryptografie-Zufallsgenerator des Betriebssystems. Die "
+          "Klassenpflicht nutzt einen exakten Sampler: Jede Position wird "
+          "mit der Zahl der gültigen Fortsetzungen gewichtet. Das Ergebnis "
+          "ist gleichmäßig über genau die Menge der zulässigen Passwörter, "
+          "ohne Verwerfen und ohne Bias-Fallback."),
     ("h", "ENTROPIE"),
     ("p", "Angezeigt wird die exakte Entropie des erzeugbaren Schlüsselraums "
           "(Inklusion-Exklusion über die Zeichenklassen), nicht die übliche "
           "Näherung Länge × log2(Alphabet). Die Klassenpflicht senkt die "
           "Entropie leicht; genau dieser Wert wird angezeigt."),
+    ("h", "QUANTENRESISTENZ"),
+    ("p", "Das Standardprofil erzeugt 42 Zeichen mit allen vier Klassen und "
+          "mindestens 256 Bit Entropie. Grover halbiert die Reserve: Aus "
+          "256 Bit werden etwa 128 Bit Suchaufwand. Das ist eine Aussage "
+          "über den Schlüsselraum, keine Garantie gegen Implementierungs-, "
+          "Endpunkt- oder Phishing-Angriffe. Shor betrifft Public-Key-"
+          "Verfahren und ist auf diese Zufallspasswörter nicht anwendbar."),
     ("h", "ANGREIFERMODELL"),
     ("p", "Mittlere Trefferzeit = 2^(H−1) / Rate. Die Raten sind bewusst "
           "konservativ gewählt: 10/s (Login mit Sperre), 1 000/s (API ohne "
           "Sperre), 10 000/s (Argon2id/bcrypt), 10¹²/s (schneller Hash, "
           "GPU-Cluster) und 10¹⁵/s (Rechenzentrum). Die Tabelle zeigt den "
-          "Mittelwert, nicht den Worst Case."),
+          "Mittelwert, nicht den Worst Case. Für einen Quantenangriff gilt "
+          "zusätzlich: Grover halbiert die Bit-Reserve."),
     ("h", "PRÜFSTAND"),
     ("p", "Der Prüfstand schätzt den Zeichenvorrat, multipliziert mit der "
           "Länge und zieht Punkte für Muster ab: Wiederholungen, Sequenzen, "
@@ -227,11 +239,12 @@ METHOD_TEXT: tuple[tuple[str, str], ...] = (
           "gängiger Passwörter. Das Ergebnis ist eine Obergrenze. Es erkennt "
           "keine Leaks, keine Wiederverwendung und keine Phishing-Angriffe."),
     ("h", "DATEN UND ZWISCHENABLAGE"),
-    ("p", "Kein Netzwerk. Keine Dateien. Keine Protokolle. Kopierte "
-          "Passwörter werden nach der gewählten Zeit aus der Zwischenablage "
-          "entfernt, sofern sie noch den kopierten Wert enthält. Python kann "
-          "Strings nicht zuverlässig überschreiben; das ist eine Eigenschaft "
-          "der Laufzeit und keine Zusage dieses Programms."),
+    ("p", "Kein Netzwerk. Keine Passwortdateien. Keine Protokolle. Nur das "
+          "mitgelieferte Fenster-Icon wird gelesen. Kopierte Passwörter werden "
+          "nach der gewählten Zeit aus der Zwischenablage entfernt, sofern sie "
+          "noch den kopierten Wert enthält. Python kann Strings nicht "
+          "zuverlässig überschreiben; das ist eine Eigenschaft der Laufzeit "
+          "und keine Zusage dieses Programms."),
     ("h", "TASTENKÜRZEL"),
     ("p", "Strg + G   erzeugen\n"
           "Strg + C   ausgewähltes Passwort kopieren\n"
@@ -255,8 +268,9 @@ class App(tk.Tk):
         self.report_callback_exception = self._on_unexpected_error
 
         self.fonts = theme.load_fonts(self)
-        self.policy = core.build_policy(length=20)
-        self._length = 20
+        self.policy = core.build_policy()
+        self._length = self.policy.length
+        self._quantum_ready = core.quantum_ready(self.policy)
         self._count = 1
         self._passwords: list[str] = []
         self._cards: list[PasswordCard] = []
@@ -280,9 +294,11 @@ class App(tk.Tk):
         self._bind_keys()
         self._refresh_policy()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
-        self.after(30, self._enable_dark_titlebar)
-        self.after(80, self._draw_header)
-        self.after(80, self._draw_status)
+        self._startup_jobs = [
+            self.after(30, self._enable_dark_titlebar),
+            self.after(80, self._draw_header),
+            self.after(80, self._draw_status),
+        ]
 
     # ------------------------------------------------------------------
     # Shell
@@ -382,7 +398,8 @@ class App(tk.Tk):
         width = max(canvas.winfo_width(), 600)
         height = theme.HEADER_H
         canvas.delete("art")
-        steps = 18
+
+        steps = 28
         for index in range(steps):
             y0 = height * index / steps
             y1 = height * (index + 1) / steps
@@ -390,36 +407,55 @@ class App(tk.Tk):
                                     fill=theme.mix(theme.BG_RAISED, theme.BG,
                                                    index / (steps - 1)),
                                     tags="art")
-        self._glow(canvas, 90, 44, 300, 150, theme.ACCENT, 0.10)
-        self._glow(canvas, width - 200, -20, 320, 150, theme.ACCENT_2, 0.09)
+        # A very quiet tactical grid; it should read as texture, not decal.
+        for x in range(0, width, 52):
+            canvas.create_line(x, 0, x, height, fill=theme.blend(theme.WHITE, 0.018,
+                                                                 theme.BG),
+                               tags="art")
+        for y in range(0, height, 28):
+            canvas.create_line(0, y, width, y, fill=theme.blend(theme.WHITE, 0.012,
+                                                                 theme.BG),
+                               tags="art")
+        self._glow(canvas, 100, 50, 340, 160, theme.ACCENT, 0.15)
+        self._glow(canvas, width - 190, -30, 360, 170, theme.ACCENT_2, 0.10)
+        canvas.create_line(0, 1, width, 1,
+                           fill=theme.mix(theme.ACCENT_2, theme.BG, 0.52),
+                           tags="art")
 
         left = theme.PAGE_PAD
-        rounded(canvas, left, 22, left + 38, 60, 11,
-                fill=theme.blend(theme.ACCENT, 0.10, theme.BG),
-                outline=theme.blend(theme.ACCENT, 0.32, theme.BG),
+        rounded(canvas, left, 24, left + 44, 68, 13,
+                fill=theme.blend(theme.ACCENT, 0.12, theme.BG),
+                outline=theme.blend(theme.ACCENT, 0.40, theme.BG),
                 width=1, tags="art")
-        draw_glyph(canvas, "shield", left + 19, 41, 21, theme.ACCENT,
-                   width=1.5, tags="art")
+        rounded(canvas, left + 3.5, 27.5, left + 40.5, 64.5, 10,
+                fill="", outline=theme.blend(theme.WHITE, 0.10, theme.BG),
+                width=1, tags="art")
+        canvas.create_line(left + 10, 29, left + 34, 29,
+                           fill=theme.blend(theme.WHITE, 0.20, theme.BG),
+                           tags="art")
+        draw_glyph(canvas, "shield", left + 22, 46, 23, theme.ACCENT,
+                   width=1.6, tags="art")
 
-        wordmark_font = self.fonts.ui(19, "bold")
-        text_x = left + 52
-        canvas.create_text(text_x, 33, text="DGKN", anchor="w",
+        wordmark_font = self.fonts.display(22)
+        text_x = left + 58
+        canvas.create_text(text_x, 37, text="DGKN", anchor="w",
                            fill=theme.TEXT, font=wordmark_font, tags="art")
-        canvas.create_text(text_x + measure(wordmark_font, "DGKN"), 33,
+        canvas.create_text(text_x + measure(wordmark_font, "DGKN"), 37,
                            text="@Labs", anchor="w", fill=theme.ACCENT,
                            font=wordmark_font, tags="art")
-        canvas.create_text(text_x, 54,
-                           text="PWGEN 2.0  ·  SECURE CREDENTIAL SUITE",
-                           anchor="w", fill=theme.DIM,
-                           font=self.fonts.ui(9, "bold"), tags="art")
+        canvas.create_text(text_x, 59,
+                           text=f"// PWGEN {core.APP_VERSION}  ·  SECURE CREDENTIAL SUITE",
+                           anchor="w", fill=theme.MUTED,
+                           font=self.fonts.label(9, "bold"), tags="art")
 
-        chip_y = 22
+        chip_y = 24
         right = width - theme.PAGE_PAD
-        for text, tone, dot in (
-            (f"v{core.APP_VERSION}", "muted", False),
-            ("CSPRNG", "accent", True),
-            ("OFFLINE", "ok", True),
-        ):
+        chips = [(f"v{core.APP_VERSION}", "muted", False),
+                 ("OS-CSPRNG", "accent", True),
+                 ("AIR-GAPPED", "ok", True)]
+        if self._quantum_ready:
+            chips.insert(0, ("Q-256", "quantum", True))
+        for text, tone, dot in chips:
             chip_width = self._chip(canvas, right, chip_y, text, tone, dot)
             right -= chip_width + 8
 
@@ -442,15 +478,16 @@ class App(tk.Tk):
         canvas.create_line(0, 0, width, 0, fill=theme.HAIRLINE)
         canvas.create_oval(theme.PAGE_PAD, height / 2 - 2.5,
                            theme.PAGE_PAD + 5, height / 2 + 2.5,
-                           fill=theme.ACCENT, outline="")
+                           fill=theme.ACCENT_2 if self._quantum_ready else theme.ACCENT,
+                           outline="")
         canvas.create_text(theme.PAGE_PAD + 12, height / 2 - 1,
-                           text="OFFLINE  ·  OS-CSPRNG  ·  KEINE SPEICHERUNG",
+                           text="// AIR-GAPPED  ·  OS-CSPRNG  ·  NO PERSISTENCE",
                            anchor="w", fill=theme.DIM,
-                           font=self.fonts.ui(9, "bold"))
+                           font=self.fonts.label(9, "bold"))
         canvas.create_text(width - theme.PAGE_PAD, height / 2 - 1,
                            text=self._status_text, anchor="e",
                            fill=theme.tone(self._status_tone),
-                           font=self.fonts.ui(10, "bold"))
+                           font=self.fonts.label(10, "bold"))
 
     def _feedback(self, text: str, tone: str = "muted",
                   reset_after: int = 7000) -> None:
@@ -474,19 +511,19 @@ class App(tk.Tk):
     def _build_generator(self) -> None:
         self.generator_view = tk.Frame(self.page, bg=theme.BG)
 
-        left = tk.Frame(self.generator_view, bg=theme.BG, width=372)
+        left = tk.Frame(self.generator_view, bg=theme.BG, width=384)
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
-        self.controls_panel = GlassPanel(left, pad=18)
+        self.controls_panel = GlassPanel(left, pad=20)
         self.controls_panel.pack(fill="both", expand=True)
         form = self.controls_panel.body
 
         title_row = tk.Frame(form, bg=theme.GLASS_BOTTOM)
         title_row.pack(fill="x")
-        tk.Label(title_row, text="KONFIGURATION", bg=theme.GLASS_BOTTOM,
-                 fg=theme.MUTED, font=self.fonts.ui(9, "bold")).pack(side="left")
+        tk.Label(title_row, text="// KONFIGURATION", bg=theme.GLASS_BOTTOM,
+                 fg=theme.MUTED, font=self.fonts.label(9, "bold")).pack(side="left")
         tk.Label(title_row, text="LIVE", bg=theme.GLASS_BOTTOM,
-                 fg=theme.ACCENT, font=self.fonts.ui(9, "bold")).pack(side="right")
+                 fg=theme.ACCENT, font=self.fonts.label(9, "bold")).pack(side="right")
 
         pad = tk.Frame(form, bg=theme.GLASS_BOTTOM, height=12)
         pad.pack(fill="x")
@@ -494,18 +531,18 @@ class App(tk.Tk):
         length_row = tk.Frame(form, bg=theme.GLASS_BOTTOM)
         length_row.pack(fill="x")
         tk.Label(length_row, text="PASSWORTLÄNGE", bg=theme.GLASS_BOTTOM,
-                 fg=theme.MUTED, font=self.fonts.ui(9, "bold")).pack(side="left")
+                 fg=theme.MUTED, font=self.fonts.label(9, "bold")).pack(side="left")
 
         value_row = tk.Frame(form, bg=theme.GLASS_BOTTOM)
         value_row.pack(fill="x", pady=(2, 0))
         self._length_label = tk.Label(
-            value_row, text="20", bg=theme.GLASS_BOTTOM, fg=theme.TEXT,
-            font=self.fonts.display(40),
+            value_row, text=str(self._length), bg=theme.GLASS_BOTTOM, fg=theme.TEXT,
+            font=self.fonts.display(44),
         )
         self._length_label.pack(side="left")
         tk.Label(value_row, text="ZEICHEN", bg=theme.GLASS_BOTTOM,
-                 fg=theme.DIM, font=self.fonts.ui(9, "bold")).pack(
-            side="left", padx=(10, 0), pady=(14, 0)
+                 fg=theme.DIM, font=self.fonts.label(9, "bold")).pack(
+            side="left", padx=(10, 0), pady=(16, 0)
         )
 
         self._length_slider = Slider(
@@ -516,23 +553,41 @@ class App(tk.Tk):
 
         presets = tk.Frame(form, bg=theme.GLASS_BOTTOM)
         presets.pack(fill="x", pady=(2, 4))
-        for preset in (16, 24, 32, 48):
+        for preset in (24, 32, 42, 64):
             Button(presets, str(preset), lambda value=preset: self._set_length(value),
-                   variant="subtle", height=26, width=58,
-                   font=self.fonts.ui(10, "bold"), bg=theme.GLASS_BOTTOM).pack(
+                   variant="subtle", height=26, width=54,
+                   font=self.fonts.ui(10, "bold"), bg=theme.GLASS_BOTTOM,
+                   radius=8).pack(
                 side="left", padx=(0, 6)
             )
         tk.Label(presets, text="SCHNELLWAHL", bg=theme.GLASS_BOTTOM,
-                 fg=theme.DIM, font=self.fonts.ui(9, "bold")).pack(
+                 fg=theme.DIM, font=self.fonts.label(8, "bold")).pack(
             side="right", pady=(6, 0)
         )
+
+        profile = tk.Frame(form, bg=theme.GLASS_BOTTOM)
+        profile.pack(fill="x", pady=(4, 2))
+        tk.Label(profile, text="SICHERHEITSPROFIL", bg=theme.GLASS_BOTTOM,
+                 fg=theme.MUTED, font=self.fonts.label(9, "bold")).pack(
+            side="left", pady=(6, 0)
+        )
+        Button(profile, "QUANTUM 256", self._apply_quantum_profile,
+               variant="ghost", height=30, width=154,
+               font=self.fonts.label(9, "bold"), bg=theme.GLASS_BOTTOM,
+               icon="shield", radius=9).pack(side="right")
+        self._quantum_hint = tk.Label(
+            form, text="256 Bit klassisch  ≈  128 Bit Grover-Reserve",
+            bg=theme.GLASS_BOTTOM, fg=theme.ACCENT_2,
+            font=self.fonts.label(8, "bold"), anchor="w",
+        )
+        self._quantum_hint.pack(fill="x", pady=(0, 2))
 
         widgets.divider(form, pady=6)
 
         classes_row = tk.Frame(form, bg=theme.GLASS_BOTTOM)
         classes_row.pack(fill="x", pady=(6, 4))
         tk.Label(classes_row, text="ZEICHENKLASSEN", bg=theme.GLASS_BOTTOM,
-                 fg=theme.MUTED, font=self.fonts.ui(9, "bold")).pack(side="left")
+                 fg=theme.MUTED, font=self.fonts.label(9, "bold")).pack(side="left")
         self._alphabet_label = tk.Label(classes_row, text="", bg=theme.GLASS_BOTTOM,
                                         fg=theme.DIM, font=self.fonts.ui(9, "bold"))
         self._alphabet_label.pack(side="right")
@@ -558,7 +613,7 @@ class App(tk.Tk):
         options_row = tk.Frame(form, bg=theme.GLASS_BOTTOM)
         options_row.pack(fill="x", pady=(6, 4))
         tk.Label(options_row, text="OPTIONEN", bg=theme.GLASS_BOTTOM,
-                 fg=theme.MUTED, font=self.fonts.ui(9, "bold")).pack(side="left")
+                 fg=theme.MUTED, font=self.fonts.label(9, "bold")).pack(side="left")
 
         self._ambiguous_toggle = ToggleRow(
             form, "Ambige Zeichen ausschließen", "O 0 o I l 1 | ` ' \" …",
@@ -577,7 +632,7 @@ class App(tk.Tk):
         clipboard_row = tk.Frame(form, bg=theme.GLASS_BOTTOM)
         clipboard_row.pack(fill="x", pady=(8, 0))
         tk.Label(clipboard_row, text="ZWISCHENABLAGE", bg=theme.GLASS_BOTTOM,
-                 fg=theme.MUTED, font=self.fonts.ui(9, "bold")).pack(
+                 fg=theme.MUTED, font=self.fonts.label(9, "bold")).pack(
             side="left", pady=(6, 0)
         )
         self._clipboard_segment = Segmented(
@@ -611,11 +666,15 @@ class App(tk.Tk):
         head = tk.Frame(right, bg=theme.BG, height=32)
         head.pack(fill="x")
         head.pack_propagate(False)
-        tk.Label(head, text="AUSGABE", bg=theme.BG, fg=theme.MUTED,
-                 font=self.fonts.ui(9, "bold")).pack(side="left", pady=(6, 0))
+        tk.Label(head, text="// AUSGABE", bg=theme.BG, fg=theme.MUTED,
+                 font=self.fonts.label(9, "bold")).pack(side="left", pady=(6, 0))
         self._results_subtitle = tk.Label(head, text="0 SCHLÜSSEL", bg=theme.BG,
-                                          fg=theme.DIM, font=self.fonts.ui(9, "bold"))
+                                          fg=theme.DIM, font=self.fonts.label(9, "bold"))
         self._results_subtitle.pack(side="left", padx=(10, 0), pady=(6, 0))
+        self._quantum_head = tk.Label(head, text="", bg=theme.BG,
+                                      fg=theme.QUANTUM,
+                                      font=self.fonts.label(9, "bold"))
+        self._quantum_head.pack(side="left", padx=(10, 0), pady=(6, 0))
 
         Button(head, "KOPIEREN", self.copy_all, variant="subtle",
                height=28, font=self.fonts.ui(9, "bold"), bg=theme.BG,
@@ -639,7 +698,7 @@ class App(tk.Tk):
         tk.Label(self._empty_state, text="NOCH KEINE AUSGABE", bg=theme.BG,
                  fg=theme.MUTED, font=self.fonts.ui(11, "bold")).pack()
         tk.Label(self._empty_state,
-                 text="Konfigurieren und mit STRG + G erzeugen.",
+                 text="Standard: 42 Zeichen · 256-Bit-Reserve · STRG + G",
                  bg=theme.BG, fg=theme.DIM, font=self.fonts.ui(10)).pack(
             pady=(4, 0)
         )
@@ -648,16 +707,16 @@ class App(tk.Tk):
         self._cards_host = tk.Frame(self._results_scroll.inner, bg=theme.BG)
         self._cards_host.grid_columnconfigure(0, weight=1)
 
-        self.attack_panel = GlassPanel(right, pad=16, height=212)
+        self.attack_panel = GlassPanel(right, pad=16, height=236)
         self.attack_panel.pack(fill="x")
         self.attack_panel.pack_propagate(False)
         attack_body = self.attack_panel.body
         attack_head = tk.Frame(attack_body, bg=theme.GLASS_BOTTOM)
         attack_head.pack(fill="x")
-        tk.Label(attack_head, text="ANGRIFFSMODELL", bg=theme.GLASS_BOTTOM,
-                 fg=theme.MUTED, font=self.fonts.ui(9, "bold")).pack(side="left")
+        tk.Label(attack_head, text="// ANGRIFFSMODELL", bg=theme.GLASS_BOTTOM,
+                 fg=theme.MUTED, font=self.fonts.label(9, "bold")).pack(side="left")
         tk.Label(attack_head, text="MITTLERE TREFFERZEIT", bg=theme.GLASS_BOTTOM,
-                 fg=theme.DIM, font=self.fonts.ui(9, "bold")).pack(side="right")
+                 fg=theme.DIM, font=self.fonts.label(9, "bold")).pack(side="right")
         self.attack_table = AttackTable(attack_body, self.fonts, theme.GLASS_BOTTOM)
         self.attack_table.pack(fill="x", pady=(8, 4))
         tk.Frame(attack_body, bg=theme.HAIRLINE, height=1).pack(fill="x", pady=(2, 8))
@@ -667,6 +726,12 @@ class App(tk.Tk):
             bg=theme.GLASS_BOTTOM, fg=theme.DIM, font=self.fonts.ui(9),
             anchor="w",
         ).pack(fill="x")
+        self._attack_quantum = tk.Label(
+            attack_body, text="GROVER: H/2  ·  256 BIT → ~128 BIT RESERVE",
+            bg=theme.GLASS_BOTTOM, fg=theme.ACCENT_2,
+            font=self.fonts.label(8, "bold"), anchor="w",
+        )
+        self._attack_quantum.pack(fill="x", pady=(4, 0))
 
     # ------------------------------------------------------------------
     # Audit view
@@ -682,8 +747,8 @@ class App(tk.Tk):
         panel.pack(fill="both", expand=True)
         body = panel.body
 
-        tk.Label(body, text="PRÜFSTAND", bg=theme.GLASS_BOTTOM, fg=theme.MUTED,
-                 font=self.fonts.ui(9, "bold"), anchor="w").pack(fill="x")
+        tk.Label(body, text="// PRÜFSTAND", bg=theme.GLASS_BOTTOM, fg=theme.MUTED,
+                 font=self.fonts.label(9, "bold"), anchor="w").pack(fill="x")
         tk.Label(
             body,
             text="Bestehendes Passwort analysieren. Die Bewertung beschreibt "
@@ -732,6 +797,25 @@ class App(tk.Tk):
             label.pack(side="left", padx=(8, 0))
             self._requirement_rows.append((dot, label))
 
+        widgets.divider(body, pady=8)
+
+        tk.Label(body, text="QUANTENCHECK", bg=theme.GLASS_BOTTOM, fg=theme.MUTED,
+                 font=self.fonts.label(9, "bold"), anchor="w").pack(
+            fill="x", pady=(4, 2)
+        )
+        self._audit_quantum_value = tk.Label(
+            body, text="—", bg=theme.GLASS_BOTTOM, fg=theme.DIM,
+            font=self.fonts.mono(15, "bold"), anchor="w",
+        )
+        self._audit_quantum_value.pack(fill="x")
+        self._audit_quantum_detail = tk.Label(
+            body, text="256 Bit klassisch sind die Reserve für Grover. "
+                       "Kürzere Werte sind nicht quantenresistent.",
+            bg=theme.GLASS_BOTTOM, fg=theme.DIM, font=self.fonts.ui(9),
+            wraplength=350, justify="left", anchor="w",
+        )
+        self._audit_quantum_detail.pack(fill="x", pady=(3, 0))
+
         spacer = tk.Frame(body, bg=theme.GLASS_BOTTOM)
         spacer.pack(fill="both", expand=True)
 
@@ -752,8 +836,8 @@ class App(tk.Tk):
 
         top = tk.Frame(report, bg=theme.GLASS_BOTTOM)
         top.pack(fill="x")
-        tk.Label(top, text="BEWERTUNG", bg=theme.GLASS_BOTTOM, fg=theme.MUTED,
-                 font=self.fonts.ui(9, "bold")).pack(side="left")
+        tk.Label(top, text="// BEWERTUNG", bg=theme.GLASS_BOTTOM, fg=theme.MUTED,
+                 font=self.fonts.label(9, "bold")).pack(side="left")
         self._audit_rating_pill = tk.Frame(top, bg=theme.GLASS_BOTTOM)
         self._audit_rating_pill.pack(side="right")
 
@@ -788,8 +872,8 @@ class App(tk.Tk):
 
         widgets.divider(report, pady=14)
 
-        tk.Label(report, text="BEFUNDE", bg=theme.GLASS_BOTTOM, fg=theme.MUTED,
-                 font=self.fonts.ui(9, "bold"), anchor="w").pack(fill="x")
+        tk.Label(report, text="// BEFUNDE", bg=theme.GLASS_BOTTOM, fg=theme.MUTED,
+                 font=self.fonts.label(9, "bold"), anchor="w").pack(fill="x")
         self._findings_host = tk.Frame(report, bg=theme.GLASS_BOTTOM)
         self._findings_host.pack(fill="x", pady=(8, 0))
 
@@ -808,6 +892,17 @@ class App(tk.Tk):
             text="Schätzung für den eingegebenen Wert, nicht für ein generiertes Passwort.",
             bg=theme.GLASS_BOTTOM, fg=theme.DIM, font=self.fonts.ui(9), anchor="w",
         ).pack(fill="x", pady=(4, 0))
+        self._audit_quantum_note = tk.Label(
+            report, text="", bg=theme.GLASS_BOTTOM, fg=theme.ACCENT_2,
+            font=self.fonts.label(8, "bold"), anchor="w",
+        )
+        self._audit_quantum_note.pack(fill="x", pady=(4, 0))
+        self._audit_art = tk.Canvas(
+            report, bg=theme.GLASS_BOTTOM, highlightthickness=0, bd=0,
+            height=190,
+        )
+        self._audit_art.pack(fill="both", expand=True, pady=(16, 0))
+        self._audit_art.bind("<Configure>", self._draw_audit_art)
 
     # ------------------------------------------------------------------
     # Navigation and hotkeys
@@ -890,11 +985,34 @@ class App(tk.Tk):
         self._alphabet_label.configure(text=f"{len(policy.alphabet())} ZEICHEN",
                                        fg=theme.DIM)
         bits = core.entropy_bits(policy)
+        quantum = core.quantum_ready(policy)
+        if quantum != self._quantum_ready:
+            self._quantum_ready = quantum
+            self._draw_header()
+        suffix = " · Q-256" if quantum else ""
         self._summary_label.configure(
             text=f"{policy.length} Zeichen · {len(policy.alphabet())} Vorrat · "
-                 f"{core.format_bits(bits)}",
-            fg=theme.ACCENT,
+                 f"{core.format_bits(bits)}{suffix}",
+            fg=theme.QUANTUM if quantum else theme.ACCENT,
         )
+        self._quantum_head.configure(text="Q-256" if quantum else "")
+        self._attack_quantum.configure(
+            text=("GROVER: H/2  ·  256 BIT → ~128 BIT RESERVE" if quantum
+                  else "GROVER: H/2  ·  UNTER 256 BIT KEINE RESERVE"),
+            fg=theme.ACCENT_2 if quantum else theme.DIM,
+        )
+        if quantum:
+            self._quantum_hint.configure(
+                text="256 Bit klassisch  ≈  128 Bit Grover-Reserve",
+                fg=theme.ACCENT_2,
+            )
+        else:
+            minimum = core.minimum_quantum_length(policy)
+            target = f" ab {minimum} Zeichen" if minimum else ""
+            self._quantum_hint.configure(
+                text=f"Quantenprofil{target}: 256 Bit klassisch",
+                fg=theme.DIM,
+            )
 
     def _on_policy_toggle(self, _value: bool) -> None:
         self._refresh_policy()
@@ -907,6 +1025,26 @@ class App(tk.Tk):
     def _set_length(self, value: int) -> None:
         self._length_slider.set_value(value)
         self._on_length_change(value)
+
+    def _apply_quantum_profile(self) -> None:
+        """Select all classes and the smallest length with a 256-bit reserve."""
+
+        for toggle in self._toggles.values():
+            toggle.set_value(True)
+        self._ambiguous_toggle.set_value(True)
+        policy = self._policy_from_ui()
+        minimum = core.minimum_quantum_length(policy)
+        if minimum is None:
+            self._feedback("Quantenprofil für diese Auswahl nicht erreichbar", "danger")
+            return
+        if minimum != self._length:
+            self._set_length(minimum)
+        else:
+            self._refresh_policy()
+        self._feedback(
+            f"Quantenprofil aktiv · {minimum} Zeichen · 256 Bit klassisch",
+            "quantum",
+        )
 
     def _on_count_change(self, value: str) -> None:
         self._count = int(value)
@@ -942,7 +1080,7 @@ class App(tk.Tk):
         bits = core.entropy_bits(policy)
         self._feedback(
             f"{len(passwords)} Schlüssel erzeugt · {core.format_bits(bits)}",
-            "accent",
+            "quantum" if core.quantum_ready(policy) else "accent",
         )
 
     def _render_cards(self) -> None:
@@ -972,6 +1110,9 @@ class App(tk.Tk):
         self._results_subtitle.configure(
             text=f"{len(self._passwords)} " +
                  ("SCHLÜSSEL" if len(self._passwords) > 1 else "SCHLÜSSEL")
+        )
+        self._quantum_head.configure(
+            text="Q-256" if core.quantum_ready(self.policy) else ""
         )
         self.attack_table.set_bits(bits)
         self._results_scroll.scroll_to_top()
@@ -1051,7 +1192,35 @@ class App(tk.Tk):
             self.after_cancel(self._audit_job)
         self._audit_job = self.after(140, self._refresh_audit)
 
+    def _draw_audit_art(self, _event: tk.Event | None = None) -> None:
+        canvas = self._audit_art
+        width = max(canvas.winfo_width(), 200)
+        height = max(canvas.winfo_height(), 120)
+        canvas.delete("all")
+        faint = theme.blend(theme.ACCENT, 0.055, theme.GLASS_BOTTOM)
+        brass = theme.blend(theme.ACCENT_2, 0.35, theme.GLASS_BOTTOM)
+        draw_glyph(canvas, "shield", width * 0.72, height * 0.48,
+                   min(150, height - 28), faint, width=1.0)
+        canvas.create_line(24, height * 0.34, width * 0.54, height * 0.34,
+                           fill=theme.HAIRLINE)
+        canvas.create_line(24, height * 0.34, 24, height * 0.68, fill=brass,
+                           width=2)
+        canvas.create_text(38, height * 0.34 - 12, text="LOCAL NODE 01",
+                           anchor="w", fill=theme.DIM,
+                           font=self.fonts.label(8, "bold"))
+        canvas.create_text(38, height * 0.52, text="ZERO TELEMETRY",
+                           anchor="w", fill=theme.MUTED,
+                           font=self.fonts.mono(13, "bold"))
+        canvas.create_text(38, height * 0.68, text="AIR-GAPPED  /  OS-CSPRNG",
+                           anchor="w", fill=theme.DIM,
+                           font=self.fonts.label(8, "bold"))
+
     def _refresh_audit(self) -> None:
+        if self._audit_job:
+            try:
+                self.after_cancel(self._audit_job)
+            except tk.TclError:
+                pass
         self._audit_job = None
         password = self._audit_entry.get()
         if not password:
@@ -1096,6 +1265,34 @@ class App(tk.Tk):
                             fg=theme.MUTED if requirement.passed else theme.DANGER)
 
         self._audit_attack_table.set_bits(report.effective_bits)
+        quantum = report.effective_bits >= core.QUANTUM_RESERVE_BITS
+        if quantum:
+            reserve = core.grover_reserve_bits(report.effective_bits)
+            self._audit_quantum_value.configure(
+                text=f"Q-256  ·  ~{core.format_bits(reserve)} Grover",
+                fg=theme.QUANTUM,
+            )
+            self._audit_quantum_detail.configure(
+                text="Die 256-Bit-Reserve bleibt unter Grover bei etwa 128 Bit. "
+                     "Das gilt nur für den geschätzten Schlüsselraum.",
+                fg=theme.MUTED,
+            )
+            self._audit_quantum_note.configure(
+                text="GROVER-RESERVE AKTIV  ·  ~128 BIT SUCHRAUM",
+                fg=theme.QUANTUM,
+            )
+        else:
+            self._audit_quantum_value.configure(
+                text="UNTER 256 BIT", fg=theme.WARN
+            )
+            self._audit_quantum_detail.configure(
+                text="Dieser Wert erreicht die 256-Bit-Reserve nicht. "
+                     "Für neue Schlüssel das Quantenprofil verwenden.",
+                fg=theme.DIM,
+            )
+            self._audit_quantum_note.configure(
+                text="KEINE 256-BIT-RESERVE", fg=theme.DIM
+            )
 
     def _reset_audit(self) -> None:
         self._audit_rating.configure(text="—", fg=theme.DIM)
@@ -1112,6 +1309,13 @@ class App(tk.Tk):
             dot.create_oval(1, 1, 11, 11, fill=theme.DIM, outline="")
             label.configure(text="", fg=theme.DIM)
         self._audit_attack_table.set_bits(0.0, known=False)
+        self._audit_quantum_value.configure(text="—", fg=theme.DIM)
+        self._audit_quantum_detail.configure(
+            text="256 Bit klassisch sind die Reserve für Grover. "
+                 "Kürzere Werte sind nicht quantenresistent.",
+            fg=theme.DIM,
+        )
+        self._audit_quantum_note.configure(text="", fg=theme.DIM)
 
     # ------------------------------------------------------------------
     # Method dialog, errors, shutdown
@@ -1182,7 +1386,8 @@ class App(tk.Tk):
         window.protocol("WM_DELETE_WINDOW", window.destroy)
 
     def _on_unexpected_error(self, exc_type, exc_value, tb) -> None:
-        traceback.print_exception(exc_type, exc_value, tb)
+        if sys.stderr is not None:
+            traceback.print_exception(exc_type, exc_value, tb)
         try:
             messagebox.showerror(
                 "Unerwarteter Fehler",
@@ -1192,17 +1397,34 @@ class App(tk.Tk):
         except Exception:
             pass
 
+    def destroy(self) -> None:
+        """Cancel pending callbacks before Tk tears down its command table."""
+
+        for attribute in ("_feedback_job", "_clip_job", "_audit_job"):
+            job = getattr(self, attribute, None)
+            if job:
+                try:
+                    self.after_cancel(job)
+                except tk.TclError:
+                    pass
+                setattr(self, attribute, None)
+        for job in getattr(self, "_startup_jobs", []):
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
+        self._startup_jobs = []
+        super().destroy()
+
     def _on_close(self) -> None:
-        if self._feedback_job:
-            self.after_cancel(self._feedback_job)
-        if self._clip_job:
-            self.after_cancel(self._clip_job)
         if self._clip_text:
             try:
                 if self.clipboard_get() == self._clip_text:
                     self.clipboard_clear()
             except tk.TclError:
                 pass
+        self._clip_text = None
+        self._passwords.clear()
         self.destroy()
 
 
