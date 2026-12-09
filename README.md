@@ -1,4 +1,22 @@
-# PWGen 2.1 · DGKN@Labs
+<p align="center">
+  <img src="assets/pwgen.png" width="112" alt="PWGen · DGKN@Labs Logo">
+</p>
+
+<h1 align="center">PWGen 2.1 · DGKN@Labs</h1>
+
+<p align="center">
+  <strong>Offline-Passwortgenerator mit 256-Bit-Grover-Reserve.</strong><br>
+  Exakte Entropie · transparenter Prüfstand · keine Netzwerkverbindung.
+</p>
+
+<p align="center">
+  <a href="Release/PWGen-DGKN-Labs.exe"><img src="https://img.shields.io/badge/version-2.1.0-7DE8D0?style=flat-square&labelColor=0A1216" alt="Version 2.1.0"></a>
+  <a href="tests/"><img src="https://img.shields.io/badge/tests-43%20passed-7DE3B2?style=flat-square&labelColor=0A1216" alt="43 Tests bestanden"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-8EC9FF?style=flat-square&labelColor=0A1216" alt="Python 3.10+">
+  <a href="https://github.com/dogenc/passwordgenerator/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/dogenc/passwordgenerator/codeql.yml?branch=main&label=CodeQL&style=flat-square&labelColor=0A1216" alt="CodeQL Status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-C9A96E?style=flat-square&labelColor=0A1216" alt="MIT-Lizenz"></a>
+  <img src="https://img.shields.io/badge/network-offline-3C5861?style=flat-square&labelColor=0A1216" alt="Offline">
+</p>
 
 Offline-Passwortgenerator mit exakter Entropieanzeige, transparentem
 Angreifermodell und integriertem Prüfstand. Das Standardprofil erzeugt
@@ -17,7 +35,7 @@ Netzwerkzugriff.
   256-Bit-Reserve
 - **Exakter Sampler:** jede Position wird mit der Zahl der gültigen
   Fortsetzungen gewichtet; kein Verwerfen und kein Bias-Fallback
-- **Lokal:** keine Dateien, keine Protokolle, keine Netzwerkmodule
+- **Lokal:** keine Passwortdateien, keine Protokolle, keine Netzwerkmodule
 - **Prüfstand:** Heuristik für bestehende Passwörter, klar als Obergrenze
   gekennzeichnet
 
