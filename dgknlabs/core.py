@@ -8,10 +8,12 @@ tested and audited headlessly.
 Design notes
 ------------
 * Randomness comes from :mod:`secrets` (``SystemRandom`` -> OS CSPRNG).
-* ``require_each_class`` uses rejection sampling, which keeps the output
-  uniform over the set of passwords that satisfy the policy.  The entropy
-  calculation uses inclusion-exclusion over that same set, so the displayed
-  bit strength is exact rather than an optimistic upper bound.
+* ``require_each_class`` uses an exact dynamic-programming sampler.  At every
+  position it weights each character by the number of valid completions, so
+  the output is uniform over the set of passwords that satisfy the policy.
+  There is no rejection loop and no biased fallback.  The entropy calculation
+  uses inclusion-exclusion over the same set, so the displayed bit strength is
+  exact rather than an optimistic upper bound.
 * Nothing in this module writes a password to disk, a log or a network
   socket, and there is deliberately no code path that does.
 """
@@ -23,15 +25,22 @@ import re
 import secrets
 import string
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Sequence
 
 APP_NAME = "PWGen"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 VENDOR = "DGKN@Labs"
 
 MIN_LENGTH = 8
+DEFAULT_LENGTH = 42
 MAX_LENGTH = 256
 MAX_BATCH = 5
+QUANTUM_RESERVE_BITS = 256.0
+
+# A 256-bit password retains about 128 bits against Grover's algorithm.  That
+# is the reserve this project calls "quantum-resistant"; it is not a promise
+# about implementations, endpoints or public-key cryptography.
 
 # Symbols intentionally omit quotes, backslashes and whitespace: they break
 # shell, CSV and URL round-trips without contributing meaningful strength.
@@ -71,7 +80,7 @@ class PolicyError(ValueError):
 class Policy:
     """A validated description of the password keyspace."""
 
-    length: int = 20
+    length: int = DEFAULT_LENGTH
     lowercase: bool = True
     uppercase: bool = True
     digits: bool = True
@@ -189,19 +198,65 @@ def entropy_bits(policy: Policy) -> float:
     return math.log2(space) if space > 1 else 0.0
 
 
+def quantum_ready(policy: Policy) -> bool:
+    """True when the policy reaches the 256-bit Grover reserve."""
+
+    return entropy_bits(policy) >= QUANTUM_RESERVE_BITS
+
+
+def minimum_quantum_length(policy: Policy) -> int | None:
+    """Smallest valid length with at least 256 bits for this class mix."""
+
+    for length in range(MIN_LENGTH, MAX_LENGTH + 1):
+        if entropy_bits(policy.with_length(length)) >= QUANTUM_RESERVE_BITS:
+            return length
+    return None
+
+
+def grover_reserve_bits(bits: float) -> float:
+    """Effective symmetric strength under Grover's quadratic speed-up."""
+
+    return max(0.0, bits / 2.0)
+
+
 # --------------------------------------------------------------------------
 # Generation
 # --------------------------------------------------------------------------
 
 
-def generate(policy: Policy, rng: secrets.SystemRandom | None = None) -> str:
-    """Generate one password that satisfies ``policy``.
+@lru_cache(maxsize=32)
+def _completion_table(
+    length: int, class_sizes: tuple[int, ...]
+) -> tuple[tuple[int, ...], ...]:
+    """Count valid suffixes for every remaining length and missing-class mask.
 
-    With ``require_each_class`` the sampler rejects candidates that miss a
-    class, which yields a uniform distribution over the constrained keyspace.
-    The constructive fallback only triggers for pathological policies where
-    rejection would take impractically long; it is still cryptographically
-    strong, just not perfectly uniform.
+    ``table[r][mask]`` is the number of strings of length ``r`` that contain
+    every class in ``mask``.  A class may repeat or already be present; only
+    the classes still in ``mask`` are required.  Exact integer arithmetic.
+    """
+
+    masks = 1 << len(class_sizes)
+    table: list[list[int]] = [[0] * masks for _ in range(length + 1)]
+    table[0][0] = 1
+    for remaining in range(1, length + 1):
+        previous = table[remaining - 1]
+        current = table[remaining]
+        for mask in range(masks):
+            total = 0
+            for index, size in enumerate(class_sizes):
+                total += size * previous[mask & ~(1 << index)]
+            current[mask] = total
+    return tuple(tuple(row) for row in table)
+
+
+def generate(policy: Policy, rng: secrets.SystemRandom | None = None) -> str:
+    """Generate one password, exactly uniform over the valid policy keyspace.
+
+    With ``require_each_class`` every position is sampled with a weight equal
+    to the number of valid completions.  This is unbiased, terminates after a
+    fixed number of steps and cannot silently degrade to a different
+    distribution.  Without the class requirement every character is drawn
+    uniformly from the alphabet.
     """
 
     policy.validate()
@@ -211,17 +266,33 @@ def generate(policy: Policy, rng: secrets.SystemRandom | None = None) -> str:
     if not policy.require_each_class:
         return "".join(random.choice(alphabet) for _ in range(policy.length))
 
-    required = set("".join(classes))
-    for _ in range(4096):
-        candidate = "".join(random.choice(alphabet) for _ in range(policy.length))
-        if required <= set(candidate):
-            return candidate
+    sizes = tuple(len(chars) for chars in classes)
+    table = _completion_table(policy.length, sizes)
+    mask = (1 << len(classes)) - 1
+    if table[policy.length][mask] <= 0:
+        raise PolicyError("Der Schlüsselraum ist leer.")
 
-    # Fallback: one guaranteed character per class, the rest drawn freely.
-    chars = [random.choice(chars) for chars in classes]
-    chars.extend(random.choice(alphabet) for _ in range(policy.length - len(chars)))
-    random.shuffle(chars)
-    return "".join(chars)
+    result: list[str] = []
+    for remaining in range(policy.length, 0, -1):
+        counts = [
+            table[remaining - 1][mask & ~(1 << index)]
+            for index in range(len(classes))
+        ]
+        total = sum(count * len(chars)
+                    for count, chars in zip(counts, classes))
+        if total <= 0:
+            raise PolicyError("Der Schlüsselraum ist leer.")
+        pick = random.randrange(total)
+        for index, (chars, count) in enumerate(zip(classes, counts)):
+            weight = count * len(chars)
+            if pick < weight:
+                result.append(random.choice(chars))
+                mask &= ~(1 << index)
+                break
+            pick -= weight
+        else:  # pragma: no cover - guarded by the table
+            raise RuntimeError("Ungültige Gewichtung im Sampler")
+    return "".join(result)
 
 
 def generate_many(
@@ -614,6 +685,17 @@ def self_test() -> tuple[bool, list[str]]:
         all(all(any(c in chars for c in pw) for chars in classes) for pw in sample),
     )
     check("Exakte Entropie positiv", entropy_bits(policy) > 90)
+
+    quantum_policy = build_policy()
+    check("Standardprofil mit 256-Bit-Reserve",
+          entropy_bits(quantum_policy) >= QUANTUM_RESERVE_BITS)
+    check("Quanten-Mindestlänge",
+          minimum_quantum_length(quantum_policy) == DEFAULT_LENGTH)
+    check("Grover-Reserve", grover_reserve_bits(256.0) == 128.0)
+    sizes = tuple(len(chars) for _, chars in quantum_policy.classes())
+    check("Sampler-Tabelle entspricht Inklusion-Exklusion",
+          _completion_table(16, sizes)[16][(1 << len(sizes)) - 1]
+          == keyspace(quantum_policy.with_length(16)))
 
     strict = build_policy(length=24, exclude_ambiguous=True)
     check("Keine ambigen Zeichen", not (set("".join(generate_many(strict, 5))) & AMBIGUOUS))

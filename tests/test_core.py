@@ -10,8 +10,14 @@ class PolicyTests(unittest.TestCase):
     def test_default_policy_is_valid(self):
         policy = core.build_policy()
         policy.validate()
-        self.assertEqual(policy.length, 20)
+        self.assertEqual(policy.length, core.DEFAULT_LENGTH)
         self.assertGreater(len(policy.alphabet()), 70)
+
+    def test_default_policy_has_quantum_reserve(self):
+        policy = core.build_policy()
+        self.assertTrue(core.quantum_ready(policy))
+        self.assertGreaterEqual(core.entropy_bits(policy), core.QUANTUM_RESERVE_BITS)
+        self.assertEqual(core.minimum_quantum_length(policy), core.DEFAULT_LENGTH)
 
     def test_rejects_short_and_long_lengths(self):
         for length in (0, 7, 257):
@@ -68,6 +74,17 @@ class EntropyTests(unittest.TestCase):
         policy = core.build_policy(length=10, require_each_class=False)
         expected = 10 * math.log2(len(policy.alphabet()))
         self.assertAlmostEqual(core.entropy_bits(policy), expected, places=6)
+
+    def test_completion_table_matches_inclusion_exclusion(self):
+        for length, sizes in ((8, (2, 2)), (12, (4, 3)), (24, (24, 24, 8, 18))):
+            table = core._completion_table(length, sizes)
+            full = (1 << len(sizes)) - 1
+            self.assertEqual(table[length][full],
+                             core.constrained_keyspace(sizes, length))
+
+    def test_grover_reserve_halves_bits(self):
+        self.assertEqual(core.grover_reserve_bits(256.0), 128.0)
+        self.assertEqual(core.grover_reserve_bits(0.0), 0.0)
 
 
 class GenerationTests(unittest.TestCase):

@@ -1,4 +1,4 @@
-PWGen 2.0 · DGKN@Labs
+PWGen 2.1 · DGKN@Labs
 =====================
 
 Start: PWGen-DGKN-Labs.exe doppelklicken. Keine Installation, kein Netzwerk.
