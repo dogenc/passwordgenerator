@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="22" viewBox="0 0 150 22" role="img" aria-label="TESTS 43 passed">
+<title>TESTS 43 passed</title>
+<rect width="150" height="22" rx="4" fill="#132336"/><path fill="#82e0b0" d="M70 0H146q4 0 4 4v14q0 4-4 4H70Z"/>
+<g transform="translate(7 4) scale(.7)" fill="none" stroke="#82e0b0" color="#82e0b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="9"/><path d="M5 10l3 3 6-6"/></g>
+<g font-family="DejaVu Sans Mono,monospace" font-size="11" font-weight="bold" text-anchor="middle"><text x="46" y="15" fill="#f3f8ff">TESTS</text><text x="110" y="15" fill="#091624">43 passed</text></g></svg>
