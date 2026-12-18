@@ -1,8 +1,6 @@
-<p align="center">
-  <img src="assets/pwgen.png" width="112" alt="PWGen · DGKN@Labs Logo">
-</p>
-
-<h1 align="center">PWGen 2.1 · DGKN@Labs</h1>
+<h1 align="center">
+  <img src="docs/readme/banner.png" width="100%" alt="PWGen 2.1 – Offline-Passwortgenerator · DGKN@Labs">
+</h1>
 
 <p align="center">
   <strong>Offline-Passwortgenerator mit 256-Bit-Grover-Reserve.</strong><br>
@@ -10,12 +8,15 @@
 </p>
 
 <p align="center">
-  <a href="Release/PWGen-DGKN-Labs.exe"><img src="https://img.shields.io/badge/version-2.1.0-7DE8D0?style=flat-square&labelColor=0A1216" alt="Version 2.1.0"></a>
-  <a href="tests/"><img src="https://img.shields.io/badge/tests-43%20passed-7DE3B2?style=flat-square&labelColor=0A1216" alt="43 Tests bestanden"></a>
-  <img src="https://img.shields.io/badge/python-3.10%2B-8EC9FF?style=flat-square&labelColor=0A1216" alt="Python 3.10+">
+  <a href="Release/PWGen-DGKN-Labs.exe"><img src="docs/readme/version.svg" alt="VERSION 2.1.0"></a>
+  <a href="pwgen_gui.py"><img src="docs/readme/language.svg" alt="Python 3.10+"></a>
+  <a href="#sicherheitsmodell"><img src="docs/readme/network.svg" alt="Offline"></a>
+  <a href="LICENSE"><img src="docs/readme/license.svg" alt="MIT"></a>
+</p>
+
+<p align="center">
+  <a href="tests/"><img src="docs/readme/tests.svg" alt="TESTS 43 passed"></a>
   <a href="https://github.com/dogenc/passwordgenerator/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/dogenc/passwordgenerator/codeql.yml?branch=main&label=CodeQL&style=flat-square&labelColor=0A1216" alt="CodeQL Status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-C9A96E?style=flat-square&labelColor=0A1216" alt="MIT-Lizenz"></a>
-  <img src="https://img.shields.io/badge/network-offline-3C5861?style=flat-square&labelColor=0A1216" alt="Offline">
 </p>
 
 Offline-Passwortgenerator mit exakter Entropieanzeige, transparentem
